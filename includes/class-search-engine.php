@@ -77,6 +77,10 @@ class WPSF_Search_Engine {
 			'current_file'    => '',
 		);
 		$this->save_progress();
+
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: init_progress - total_files=' . $total_files . ', search_id=' . $this->search_id );
+		}
 	}
 
 	/**
@@ -93,6 +97,12 @@ class WPSF_Search_Engine {
 		}
 
 		$this->save_progress();
+
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			if ( $this->progress['processed_files'] % 100 === 0 ) { // Log every 100 files to avoid spam.
+				error_log( 'WPSF: update_progress - processed=' . $this->progress['processed_files'] . ', total=' . $this->progress['total_files'] . ', pct=' . $this->progress['percentage'] );
+			}
+		}
 	}
 
 	/**

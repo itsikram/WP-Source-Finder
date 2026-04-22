@@ -121,10 +121,9 @@
         $.when.apply($, searchPromises).always(function() {
             WPSF.isSearching = false;
             WPSF.showLoading(false);
-            WPSF.showProgress(false);
             WPSF.setSearchButtonState(true);
             WPSF.showResults();
-            WPSF.stopProgressPolling();
+            // Progress bar stays visible during polling, will be hidden by stopProgressPolling
         });
     };
 
@@ -144,6 +143,7 @@
             clearInterval(this.progressInterval);
             this.progressInterval = null;
         }
+        this.showProgress(false);
     };
 
     /**
@@ -181,6 +181,11 @@
         $('#wpsf-progress-bar').css('width', percentage + '%');
         $('#wpsf-progress-text').text(percentage + '% - ' + status);
         $('#wpsf-progress-current').text(currentFile);
+
+        // If status is complete, stop polling and show results
+        if (status === 'complete') {
+            this.stopProgressPolling();
+        }
     };
 
     /**

@@ -133,6 +133,7 @@
     WPSF.startProgressPolling = function() {
         this.stopProgressPolling();
         this.progressInterval = setInterval(this.checkProgress.bind(this), 500);
+        this.resultsInterval = setInterval(this.checkIncrementalResults.bind(this), 1000);
     };
 
     /**
@@ -142,6 +143,10 @@
         if (this.progressInterval) {
             clearInterval(this.progressInterval);
             this.progressInterval = null;
+        }
+        if (this.resultsInterval) {
+            clearInterval(this.resultsInterval);
+            this.resultsInterval = null;
         }
         this.showProgress(false);
     };
@@ -185,6 +190,63 @@
         // If status is complete, stop polling and show results
         if (status === 'complete') {
             this.stopProgressPolling();
+        }
+    };
+
+    /**
+     * Check for incremental results during scanning
+     */
+    WPSF.checkIncrementalResults = function() {
+        if (!this.currentSearchId) {
+            return;
+        }
+
+        $.ajax({
+            url: wpsf_admin.ajax_url,
+            type: 'POST',
+            data: {
+                action: 'wpsf_get_results',
+                nonce: wpsf_admin.nonce,
+                search_id: this.currentSearchId
+            },
+            success: function(response) {
+                if (response.success) {
+                    WPSF.updateIncrementalResults(response.data);
+                }
+            }
+        });
+    };
+
+    /**
+     * Update results with incremental data
+     */
+    WPSF.updateIncrementalResults = function(data) {
+        // Merge new results with existing
+        var hasNew = false;
+
+        if (data.theme_files && data.theme_files.length > 0) {
+            this.searchResults.files.theme_files = this.searchResults.files.theme_files.concat(data.theme_files);
+            hasNew = true;
+        }
+        if (data.plugin_files && data.plugin_files.length > 0) {
+            this.searchResults.files.plugin_files = this.searchResults.files.plugin_files.concat(data.plugin_files);
+            hasNew = true;
+        }
+        if (data.core_files && data.core_files.length > 0) {
+            this.searchResults.files.core_files = this.searchResults.files.core_files.concat(data.core_files);
+            hasNew = true;
+        }
+        if (data.all_files && data.all_files.length > 0) {
+            if (!this.searchResults.files.all_files) {
+                this.searchResults.files.all_files = [];
+            }
+            this.searchResults.files.all_files = this.searchResults.files.all_files.concat(data.all_files);
+            hasNew = true;
+        }
+
+        // If we have new results, update the display
+        if (hasNew) {
+            this.showResults();
         }
     };
 

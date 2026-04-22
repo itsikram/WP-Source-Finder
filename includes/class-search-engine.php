@@ -64,6 +64,15 @@ class WPSF_Search_Engine {
 	}
 
 	/**
+	 * Set search ID
+	 *
+	 * @param string $search_id Search ID.
+	 */
+	public function set_search_id( $search_id ) {
+		$this->search_id = $search_id;
+	}
+
+	/**
 	 * Initialize progress tracking
 	 *
 	 * @param int $total_files Total files to scan.
@@ -110,6 +119,39 @@ class WPSF_Search_Engine {
 	 */
 	private function save_progress() {
 		set_transient( $this->search_id . '_progress', $this->progress, HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * Add incremental result during scanning
+	 *
+	 * @param array $result Result to add.
+	 * @param string $type   Result type (theme_files, plugin_files, all_files, etc.).
+	 */
+	private function add_incremental_result( $result, $type = 'files' ) {
+		$key = $this->search_id . '_results_' . $type;
+		$existing = get_transient( $key );
+		if ( ! is_array( $existing ) ) {
+			$existing = array();
+		}
+		$existing[] = $result;
+		set_transient( $key, $existing, HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * Get and clear incremental results
+	 *
+	 * @param string $type Result type.
+	 * @return array
+	 */
+	public function get_incremental_results( $type = 'files' ) {
+		$key = $this->search_id . '_results_' . $type;
+		$results = get_transient( $key );
+		if ( ! is_array( $results ) ) {
+			$results = array();
+		}
+		// Clear after retrieving so we don't get duplicates.
+		delete_transient( $key );
+		return $results;
 	}
 
 	/**
@@ -682,6 +724,9 @@ class WPSF_Search_Engine {
 					$results['files'][] = $file_results;
 					++$results['total'];
 
+					// Save incremental result for instant display.
+					$this->add_incremental_result( $file_results, 'files' );
+
 					// Limit results.
 					if ( count( $results['files'] ) >= $this->max_results ) {
 						$results['files'] = array_slice( $results['files'], 0, $this->max_results );
@@ -776,6 +821,9 @@ class WPSF_Search_Engine {
 				if ( ! empty( $file_results ) ) {
 					$results['files'][] = $file_results;
 					$results['total']++;
+
+					// Save incremental result for instant display.
+					$this->add_incremental_result( $file_results, $source_type . '_files' );
 
 					// Limit results to prevent memory exhaustion.
 					if ( $results['total'] >= $this->max_results ) {

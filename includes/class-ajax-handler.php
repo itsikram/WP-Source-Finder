@@ -44,6 +44,7 @@ class WPSF_Ajax_Handler {
 		add_action( 'wp_ajax_wpsf_search_files', array( $this, 'ajax_search_files' ) );
 		add_action( 'wp_ajax_wpsf_search_database', array( $this, 'ajax_search_database' ) );
 		add_action( 'wp_ajax_wpsf_get_progress', array( $this, 'ajax_get_progress' ) );
+		add_action( 'wp_ajax_wpsf_get_results', array( $this, 'ajax_get_results' ) );
 		add_action( 'wp_ajax_wpsf_get_search_history', array( $this, 'ajax_get_search_history' ) );
 		add_action( 'wp_ajax_wpsf_load_saved_search', array( $this, 'ajax_load_saved_search' ) );
 		add_action( 'wp_ajax_wpsf_clear_history', array( $this, 'ajax_clear_history' ) );
@@ -159,6 +160,32 @@ class WPSF_Ajax_Handler {
 		}
 
 		wp_send_json_success( $progress );
+	}
+
+	/**
+	 * AJAX handler to get incremental results during scanning
+	 */
+	public function ajax_get_results() {
+		$this->verify_request();
+
+		$search_id = isset( $_POST['search_id'] ) ? sanitize_text_field( wp_unslash( $_POST['search_id'] ) ) : '';
+
+		if ( empty( $search_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid search ID.', 'wpsf' ) ) );
+		}
+
+		$search_engine = new WPSF_Search_Engine();
+		$search_engine->set_search_id( $search_id );
+
+		// Get incremental results for each type.
+		$results = array(
+			'theme_files'  => $search_engine->get_incremental_results( 'theme_files' ),
+			'plugin_files' => $search_engine->get_incremental_results( 'plugin_files' ),
+			'core_files'   => $search_engine->get_incremental_results( 'core_files' ),
+			'all_files'    => $search_engine->get_incremental_results( 'files' ),
+		);
+
+		wp_send_json_success( $results );
 	}
 
 	/**

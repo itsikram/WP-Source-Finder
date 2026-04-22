@@ -74,6 +74,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<input type="checkbox" id="wpsf-search-plugins" name="wpsf_search_plugins" value="1" checked>
 						<?php esc_html_e( 'Search plugin files', 'wpsf' ); ?>
 					</label>
+					<label>
+						<input type="checkbox" id="wpsf-search-core" name="wpsf_search_core" value="1">
+						<?php esc_html_e( 'Search WordPress core files', 'wpsf' ); ?>
+						<small style="color:#646970;display:block;"><?php esc_html_e( '(wp-admin, wp-includes)', 'wpsf' ); ?></small>
+					</label>
 				</div>
 
 				<div class="wpsf-option-group">
@@ -93,6 +98,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<button type="button" id="wpsf-clear-btn" class="wpsf-button-secondary button">
 				<?php esc_html_e( 'Clear', 'wpsf' ); ?>
 			</button>
+			<button type="button" id="wpsf-view-history-btn" class="wpsf-button-secondary button">
+				<?php esc_html_e( 'View History', 'wpsf' ); ?>
+			</button>
+		</div>
+
+		<!-- Progress Bar -->
+		<div id="wpsf-progress-container" class="wpsf-progress-container">
+			<div class="wpsf-progress-bar">
+				<div id="wpsf-progress-bar" class="wpsf-progress-fill"></div>
+			</div>
+			<div id="wpsf-progress-text" class="wpsf-progress-text">0% - scanning</div>
+			<div id="wpsf-progress-current" class="wpsf-progress-text" style="font-size:11px;color:#999;"></div>
 		</div>
 	</div>
 
@@ -100,6 +117,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<div id="wpsf-loading" class="wpsf-loading">
 		<div class="wpsf-spinner"></div>
 		<p><?php esc_html_e( 'Searching... This may take a moment on large sites.', 'wpsf' ); ?></p>
+		<p style="font-size:12px;color:#646970;"><?php esc_html_e( 'Results are being saved automatically.', 'wpsf' ); ?></p>
 	</div>
 
 	<!-- Results Section -->
@@ -125,6 +143,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php esc_html_e( 'Plugin Files', 'wpsf' ); ?>
 				<span class="wpsf-tab-count zero">0</span>
 			</button>
+			<button type="button" id="wpsf-tab-core" class="wpsf-tab" data-tab="core">
+				<?php esc_html_e( 'Core Files', 'wpsf' ); ?>
+				<span class="wpsf-tab-count zero">0</span>
+			</button>
 			<button type="button" id="wpsf-tab-database" class="wpsf-tab" data-tab="database">
 				<?php esc_html_e( 'Database', 'wpsf' ); ?>
 				<span class="wpsf-tab-count zero">0</span>
@@ -148,6 +170,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</div>
 		</div>
 
+		<div id="wpsf-content-core" class="wpsf-tab-content">
+			<div id="wpsf-core-results">
+				<div class="wpsf-no-results">
+					<h3><?php esc_html_e( 'No core file results yet. Start a search to find matches.', 'wpsf' ); ?></h3>
+				</div>
+			</div>
+		</div>
+
 		<div id="wpsf-content-database" class="wpsf-tab-content">
 			<div id="wpsf-database-results">
 				<div class="wpsf-no-results">
@@ -156,4 +186,43 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</div>
 		</div>
 	</div>
+
+	<!-- Search History Modal -->
+	<div id="wpsf-history-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:100000;">
+		<div style="background:#fff;max-width:900px;margin:50px auto;padding:20px;border-radius:4px;max-height:80vh;overflow:auto;position:relative;">
+			<h2><?php esc_html_e( 'Search History', 'wpsf' ); ?></h2>
+			<button type="button" id="wpsf-close-history" style="position:absolute;top:20px;right:20px;background:none;border:none;font-size:20px;cursor:pointer;">&times;</button>
+			<p style="color:#646970;"><?php esc_html_e( 'Your recent searches are automatically saved. Click "Load" to restore results.', 'wpsf' ); ?></p>
+			<div id="wpsf-history-list" style="margin:20px 0;">
+				<p><?php esc_html_e( 'Loading...', 'wpsf' ); ?></p>
+			</div>
+			<div class="wpsf-history-actions">
+				<button type="button" id="wpsf-clear-history-btn" class="button" style="color:#d63638;">
+					<?php esc_html_e( 'Clear All History', 'wpsf' ); ?>
+				</button>
+			</div>
+		</div>
+	</div>
 </div>
+
+<script>
+// Close history modal when clicking close button or outside
+document.addEventListener('DOMContentLoaded', function() {
+	var modal = document.getElementById('wpsf-history-modal');
+	var closeBtn = document.getElementById('wpsf-close-history');
+
+	if (closeBtn) {
+		closeBtn.addEventListener('click', function() {
+			modal.style.display = 'none';
+		});
+	}
+
+	if (modal) {
+		modal.addEventListener('click', function(e) {
+			if (e.target === modal) {
+				modal.style.display = 'none';
+			}
+		});
+	}
+});
+</script>

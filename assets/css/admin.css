@@ -536,19 +536,52 @@
     border-top: 1px solid #f0f0f1;
 }
 
+/* Core Files Badge */
+.wpsf-source-badge.core {
+    background: #e0e0e0;
+    color: #1d2327;
+}
+
+/* History Modal */
+#wpsf-history-modal .widefat {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+#wpsf-history-modal .widefat th,
+#wpsf-history-modal .widefat td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid #f0f0f1;
+}
+
+#wpsf-history-modal .widefat th {
+    background: #f6f7f7;
+    font-weight: 600;
+}
+
+#wpsf-history-modal .widefat tr:hover {
+    background: #f6f7f7;
+}
+
 /* Responsive */
 @media screen and (max-width: 782px) {
     .wpsf-options-grid {
         grid-template-columns: 1fr;
     }
-    
+
     .wpsf-results-table {
         display: block;
         overflow-x: auto;
     }
-    
+
     .wpsf-results-header {
         flex-direction: column;
         align-items: flex-start;
+    }
+
+    #wpsf-history-modal > div {
+        margin: 20px auto;
+        max-height: 90vh;
     }
 }

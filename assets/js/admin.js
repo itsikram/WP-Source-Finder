@@ -8,7 +8,9 @@
     var WPSF = {
         isSearching: false,
         searchResults: {},
-        currentSearchId: null
+        currentSearchId: null,
+        progressInterval: null,
+        searchHistory: []
     };
 
     /**
@@ -59,6 +61,15 @@
 
         // Collapsible headers
         $(document).on('click', '.wpsf-collapsible-header', this.toggleCollapsible.bind(this));
+
+        // History button
+        $('#wpsf-view-history-btn').on('click', this.showSearchHistory.bind(this));
+
+        // Clear history button
+        $('#wpsf-clear-history-btn').on('click', this.clearSearchHistory.bind(this));
+
+        // Load saved search (delegated)
+        $(document).on('click', '.wpsf-load-search', this.loadSavedSearch.bind(this));
     };
 
     /**
@@ -81,11 +92,12 @@
         }
 
         this.isSearching = true;
-        this.currentSearchId = Date.now();
+        this.currentSearchId = null;
 
         // Reset and show loading
         this.resetResults();
         this.showLoading(true);
+        this.showProgress(true);
         this.setSearchButtonState(false);
 
         // Get search options
@@ -106,9 +118,78 @@
         $.when.apply($, searchPromises).always(function() {
             WPSF.isSearching = false;
             WPSF.showLoading(false);
+            WPSF.showProgress(false);
             WPSF.setSearchButtonState(true);
             WPSF.showResults();
+            WPSF.stopProgressPolling();
         });
+    };
+
+    /**
+     * Start progress polling
+     */
+    WPSF.startProgressPolling = function() {
+        this.stopProgressPolling();
+        this.progressInterval = setInterval(this.checkProgress.bind(this), 500);
+    };
+
+    /**
+     * Stop progress polling
+     */
+    WPSF.stopProgressPolling = function() {
+        if (this.progressInterval) {
+            clearInterval(this.progressInterval);
+            this.progressInterval = null;
+        }
+    };
+
+    /**
+     * Check search progress
+     */
+    WPSF.checkProgress = function() {
+        if (!this.currentSearchId) {
+            return;
+        }
+
+        $.ajax({
+            url: wpsf_admin.ajax_url,
+            type: 'POST',
+            data: {
+                action: 'wpsf_get_progress',
+                nonce: wpsf_admin.nonce,
+                search_id: this.currentSearchId
+            },
+            success: function(response) {
+                if (response.success) {
+                    WPSF.updateProgressUI(response.data);
+                }
+            }
+        });
+    };
+
+    /**
+     * Update progress UI
+     */
+    WPSF.updateProgressUI = function(progress) {
+        var percentage = progress.percentage || 0;
+        var status = progress.status || 'scanning';
+        var currentFile = progress.current_file || '';
+
+        $('#wpsf-progress-bar').css('width', percentage + '%');
+        $('#wpsf-progress-text').text(percentage + '% - ' + status);
+        $('#wpsf-progress-current').text(currentFile);
+    };
+
+    /**
+     * Show/hide progress bar
+     */
+    WPSF.showProgress = function(show) {
+        if (show) {
+            $('#wpsf-progress-container').addClass('active');
+            this.startProgressPolling();
+        } else {
+            $('#wpsf-progress-container').removeClass('active');
+        }
     };
 
     /**
@@ -127,9 +208,10 @@
         options.search_files = (filter === 'all' || filter === 'files') ? 'true' : 'false';
         options.search_database = (filter === 'all' || filter === 'database') ? 'true' : 'false';
 
-        // Theme and plugin search
+        // Theme, plugin, and core search
         options.search_theme = $('#wpsf-search-theme').is(':checked') ? 'true' : 'false';
         options.search_plugins = $('#wpsf-search-plugins').is(':checked') ? 'true' : 'false';
+        options.search_core = $('#wpsf-search-core').is(':checked') ? 'true' : 'false';
 
         // Exclude directories
         options.exclude_dirs = $('#wpsf-exclude-dirs').val();
@@ -154,13 +236,16 @@
             },
             success: function(response) {
                 if (response.success) {
-                    WPSF.searchResults.files = response.data;
+                    WPSF.searchResults.files = response.data.results;
+                    WPSF.currentSearchId = response.data.search_id;
                 } else {
                     WPSF.searchResults.files = {
                         theme_files: [],
                         plugin_files: [],
+                        core_files: [],
                         total_theme: 0,
                         total_plugins: 0,
+                        total_core: 0,
                         error: response.data ? response.data.message : wpsf_admin.strings.error
                     };
                 }
@@ -170,8 +255,10 @@
                 WPSF.searchResults.files = {
                     theme_files: [],
                     plugin_files: [],
+                    core_files: [],
                     total_theme: 0,
                     total_plugins: 0,
+                    total_core: 0,
                     error: wpsf_admin.strings.error
                 };
                 deferred.resolve();
@@ -198,7 +285,10 @@
             },
             success: function(response) {
                 if (response.success) {
-                    WPSF.searchResults.database = response.data;
+                    WPSF.searchResults.database = response.data.results;
+                    if (!WPSF.currentSearchId) {
+                        WPSF.currentSearchId = response.data.search_id;
+                    }
                 } else {
                     WPSF.searchResults.database = {
                         posts: [],
@@ -229,6 +319,149 @@
         });
 
         return deferred.promise();
+    };
+
+    /**
+     * Show search history modal/section
+     */
+    WPSF.showSearchHistory = function(e) {
+        if (e) {
+            e.preventDefault();
+        }
+
+        var $modal = $('#wpsf-history-modal');
+
+        if ($modal.length === 0) {
+            return;
+        }
+
+        // Load history
+        $.ajax({
+            url: wpsf_admin.ajax_url,
+            type: 'POST',
+            data: {
+                action: 'wpsf_get_search_history',
+                nonce: wpsf_admin.nonce
+            },
+            success: function(response) {
+                if (response.success) {
+                    WPSF.searchHistory = response.data;
+                    WPSF.renderSearchHistory();
+                    $modal.show();
+                }
+            }
+        });
+    };
+
+    /**
+     * Render search history
+     */
+    WPSF.renderSearchHistory = function() {
+        var $list = $('#wpsf-history-list');
+
+        if (this.searchHistory.length === 0) {
+            $list.html('<p>No search history found.</p>');
+            return;
+        }
+
+        var html = '<table class="widefat"><thead><tr>' +
+            '<th>Date</th>' +
+            '<th>Search Term</th>' +
+            '<th>Type</th>' +
+            '<th>Results</th>' +
+            '<th>Actions</th>' +
+            '</tr></thead><tbody>';
+
+        for (var i = 0; i < this.searchHistory.length; i++) {
+            var item = this.searchHistory[i];
+            var results = item.results || {};
+            var totalResults = 0;
+
+            if (typeof results === 'object') {
+                totalResults = (results.theme_files || []).length +
+                               (results.plugin_files || []).length +
+                               (results.core_files || []).length +
+                               (results.total || 0);
+            }
+
+            html += '<tr>';
+            html += '<td>' + item.created_at + '</td>';
+            html += '<td>' + this.escapeHtml(item.search_term.substring(0, 50)) + (item.search_term.length > 50 ? '...' : '') + '</td>';
+            html += '<td>' + item.search_type + '</td>';
+            html += '<td>' + totalResults + '</td>';
+            html += '<td><button class="button wpsf-load-search" data-id="' + item.search_id + '">Load</button></td>';
+            html += '</tr>';
+        }
+
+        html += '</tbody></table>';
+        $list.html(html);
+    };
+
+    /**
+     * Load saved search
+     */
+    WPSF.loadSavedSearch = function(e) {
+        var searchId = $(e.currentTarget).data('id');
+
+        $.ajax({
+            url: wpsf_admin.ajax_url,
+            type: 'POST',
+            data: {
+                action: 'wpsf_load_saved_search',
+                nonce: wpsf_admin.nonce,
+                search_id: searchId
+            },
+            success: function(response) {
+                if (response.success) {
+                    var data = response.data;
+
+                    // Set search term
+                    $('#wpsf-search-term').val(data.search_term);
+
+                    // Load results
+                    if (data.search_type === 'files' || data.search_type === 'all') {
+                        WPSF.searchResults.files = data.results;
+                    }
+                    if (data.search_type === 'database' || data.search_type === 'all') {
+                        WPSF.searchResults.database = data.results;
+                    }
+
+                    // Show results
+                    WPSF.showResults();
+
+                    // Close modal
+                    $('#wpsf-history-modal').hide();
+                }
+            }
+        });
+    };
+
+    /**
+     * Clear search history
+     */
+    WPSF.clearSearchHistory = function(e) {
+        if (e) {
+            e.preventDefault();
+        }
+
+        if (!confirm('Are you sure you want to clear all search history?')) {
+            return;
+        }
+
+        $.ajax({
+            url: wpsf_admin.ajax_url,
+            type: 'POST',
+            data: {
+                action: 'wpsf_clear_history',
+                nonce: wpsf_admin.nonce
+            },
+            success: function(response) {
+                if (response.success) {
+                    WPSF.searchHistory = [];
+                    WPSF.renderSearchHistory();
+                }
+            }
+        });
     };
 
     /**
@@ -271,6 +504,31 @@
     };
 
     /**
+     * Activate first non-empty tab including core
+     */
+    WPSF.activateFirstNonEmptyTab = function() {
+        var fileResults = this.searchResults.files || {};
+        var dbResults = this.searchResults.database || {};
+
+        var themeCount = (fileResults.theme_files || []).length;
+        var pluginCount = (fileResults.plugin_files || []).length;
+        var coreCount = (fileResults.core_files || []).length;
+        var dbCount = (dbResults.total || 0);
+
+        if (themeCount > 0) {
+            this.activateTab('theme');
+        } else if (pluginCount > 0) {
+            this.activateTab('plugins');
+        } else if (coreCount > 0) {
+            this.activateTab('core');
+        } else if (dbCount > 0) {
+            this.activateTab('database');
+        } else {
+            this.activateTab('theme');
+        }
+    };
+
+    /**
      * Update tab counts
      */
     WPSF.updateTabCounts = function() {
@@ -279,11 +537,13 @@
 
         var themeCount = (fileResults.theme_files || []).length;
         var pluginCount = (fileResults.plugin_files || []).length;
+        var coreCount = (fileResults.core_files || []).length;
         var dbCount = (dbResults.total || 0);
 
         // Update counts
         $('#wpsf-tab-theme .wpsf-tab-count').text(themeCount).toggleClass('zero', themeCount === 0);
         $('#wpsf-tab-plugins .wpsf-tab-count').text(pluginCount).toggleClass('zero', pluginCount === 0);
+        $('#wpsf-tab-core .wpsf-tab-count').text(coreCount).toggleClass('zero', coreCount === 0);
         $('#wpsf-tab-database .wpsf-tab-count').text(dbCount).toggleClass('zero', dbCount === 0);
     };
 
@@ -303,6 +563,15 @@
         var files = (this.searchResults.files && this.searchResults.files.plugin_files) || [];
         var html = this.renderFileResults(files, 'plugin');
         $('#wpsf-plugin-results').html(html);
+    };
+
+    /**
+     * Render core file results
+     */
+    WPSF.renderCoreResults = function() {
+        var files = (this.searchResults.files && this.searchResults.files.core_files) || [];
+        var html = this.renderFileResults(files, 'core');
+        $('#wpsf-core-results').html(html);
     };
 
     /**
@@ -355,6 +624,9 @@
             // Action
             html += '<td>';
             html += '<button class="wpsf-copy-btn button button-small" data-path="' + this.escapeHtml(path) + '">Copy Path</button>';
+            if (file.full_path) {
+                html += '<br><small style="color:#646970;">' + this.escapeHtml(file.full_path) + '</small>';
+            }
             html += '</td>';
             html += '</tr>';
         }
@@ -596,6 +868,17 @@
     WPSF.initTabs = function() {
         // Default to theme tab
         this.activateTab('theme');
+    };
+
+    /**
+     * Activate tab
+     */
+    WPSF.activateTab = function(tabId) {
+        $('.wpsf-tab').removeClass('active');
+        $('.wpsf-tab-content').removeClass('active');
+
+        $('#wpsf-tab-' + tabId).addClass('active');
+        $('#wpsf-content-' + tabId).addClass('active');
     };
 
     /**

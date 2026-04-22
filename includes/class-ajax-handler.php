@@ -42,6 +42,10 @@ class WPSF_Ajax_Handler {
 	private function __construct() {
 		add_action( 'wp_ajax_wpsf_search_files', array( $this, 'ajax_search_files' ) );
 		add_action( 'wp_ajax_wpsf_search_database', array( $this, 'ajax_search_database' ) );
+		add_action( 'wp_ajax_wpsf_get_progress', array( $this, 'ajax_get_progress' ) );
+		add_action( 'wp_ajax_wpsf_get_search_history', array( $this, 'ajax_get_search_history' ) );
+		add_action( 'wp_ajax_wpsf_load_saved_search', array( $this, 'ajax_load_saved_search' ) );
+		add_action( 'wp_ajax_wpsf_clear_history', array( $this, 'ajax_clear_history' ) );
 	}
 
 	/**
@@ -72,11 +76,18 @@ class WPSF_Ajax_Handler {
 
 		$search_engine = new WPSF_Search_Engine();
 		$results       = $search_engine->search_files( $search_term, $options );
+		$search_id     = $search_engine->get_search_id();
 
 		// Cache results for export.
 		$this->cache_results( 'files', $results );
 
-		wp_send_json_success( $results );
+		wp_send_json_success(
+			array(
+				'results'    => $results,
+				'search_id'  => $search_id,
+				'saved'      => true,
+			)
+		);
 	}
 
 	/**
@@ -94,11 +105,116 @@ class WPSF_Ajax_Handler {
 
 		$search_engine = new WPSF_Search_Engine();
 		$results       = $search_engine->search_database( $search_term, $options );
+		$search_id     = $search_engine->get_search_id();
+
+		// Save results.
+		$search_engine->save_search_results( $search_term, $results, 'database' );
 
 		// Cache results for export.
 		$this->cache_results( 'database', $results );
 
-		wp_send_json_success( $results );
+		wp_send_json_success(
+			array(
+				'results'    => $results,
+				'search_id'  => $search_id,
+				'saved'      => true,
+			)
+		);
+	}
+
+	/**
+	 * AJAX handler to get search progress
+	 */
+	public function ajax_get_progress() {
+		$this->verify_request();
+
+		$search_id = isset( $_POST['search_id'] ) ? sanitize_text_field( wp_unslash( $_POST['search_id'] ) ) : '';
+
+		if ( empty( $search_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid search ID.', 'wpsf' ) ) );
+		}
+
+		// Get progress from transient using search_id.
+		$progress = get_transient( $search_id . '_progress' );
+
+		if ( false === $progress ) {
+			$progress = array(
+				'total_files'     => 0,
+				'processed_files' => 0,
+				'percentage'      => 0,
+				'status'          => 'idle',
+			);
+		}
+
+		wp_send_json_success( $progress );
+	}
+
+	/**
+	 * AJAX handler to get search history
+	 */
+	public function ajax_get_search_history() {
+		$this->verify_request();
+
+		$search_engine = new WPSF_Search_Engine();
+		$history       = $search_engine->get_search_history( 50 );
+
+		// Decode results for display.
+		foreach ( $history as &$item ) {
+			$item['results'] = json_decode( $item['results'], true );
+		}
+
+		wp_send_json_success( $history );
+	}
+
+	/**
+	 * AJAX handler to load saved search
+	 */
+	public function ajax_load_saved_search() {
+		$this->verify_request();
+
+		$search_id = isset( $_POST['search_id'] ) ? sanitize_text_field( wp_unslash( $_POST['search_id'] ) ) : '';
+
+		if ( empty( $search_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid search ID.', 'wpsf' ) ) );
+		}
+
+		$search_engine = new WPSF_Search_Engine();
+		$search        = $search_engine->get_search_by_id( $search_id );
+
+		if ( ! $search ) {
+			wp_send_json_error( array( 'message' => __( 'Search not found.', 'wpsf' ) ) );
+		}
+
+		$search['results'] = json_decode( $search['results'], true );
+
+		wp_send_json_success( $search );
+	}
+
+	/**
+	 * AJAX handler to clear search history
+	 */
+	public function ajax_clear_history() {
+		$this->verify_request();
+
+		$days = isset( $_POST['days'] ) ? intval( $_POST['days'] ) : 0;
+
+		$search_engine = new WPSF_Search_Engine();
+
+		if ( $days > 0 ) {
+			$deleted = $search_engine->clear_old_history( $days );
+		} else {
+			// Clear all history.
+			global $wpdb;
+			$table_name = $wpdb->prefix . 'wpsf_search_history';
+			$deleted    = $wpdb->query( "DELETE FROM {$table_name}" );
+		}
+
+		wp_send_json_success(
+			array(
+				'deleted' => $deleted,
+				'message' => sprintf( __( '%d searches cleared.', 'wpsf' ), $deleted ),
+			)
+		);
 	}
 
 	/**

@@ -32,10 +32,215 @@ class WPSF_Search_Engine {
 	private $max_results = 50;
 
 	/**
+	 * Progress tracking
+	 *
+	 * @var array
+	 */
+	private $progress = array();
+
+	/**
+	 * Current search ID
+	 *
+	 * @var string
+	 */
+	private $search_id = '';
+
+	/**
 	 * Constructor
 	 */
 	public function __construct() {
 		$this->max_results = WPSF_RESULTS_PER_PAGE;
+		$this->search_id   = 'wpsf_' . uniqid();
+	}
+
+	/**
+	 * Get search ID
+	 *
+	 * @return string
+	 */
+	public function get_search_id() {
+		return $this->search_id;
+	}
+
+	/**
+	 * Initialize progress tracking
+	 *
+	 * @param int $total_files Total files to scan.
+	 */
+	private function init_progress( $total_files ) {
+		$this->progress = array(
+			'total_files'     => $total_files,
+			'processed_files' => 0,
+			'percentage'      => 0,
+			'status'          => 'scanning',
+			'current_file'    => '',
+		);
+		$this->save_progress();
+	}
+
+	/**
+	 * Update progress
+	 *
+	 * @param string $current_file Current file being processed.
+	 */
+	private function update_progress( $current_file = '' ) {
+		$this->progress['processed_files']++;
+		$this->progress['current_file'] = $current_file;
+
+		if ( $this->progress['total_files'] > 0 ) {
+			$this->progress['percentage'] = round( ( $this->progress['processed_files'] / $this->progress['total_files'] ) * 100 );
+		}
+
+		$this->save_progress();
+	}
+
+	/**
+	 * Save progress to transient
+	 */
+	private function save_progress() {
+		set_transient( $this->search_id . '_progress', $this->progress, HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * Get progress
+	 *
+	 * @return array
+	 */
+	public function get_progress() {
+		$progress = get_transient( $this->search_id . '_progress' );
+		return $progress ? $progress : array(
+			'total_files'     => 0,
+			'processed_files' => 0,
+			'percentage'      => 0,
+			'status'          => 'idle',
+		);
+	}
+
+	/**
+	 * Save search results to database
+	 *
+	 * @param string $search_term Search term.
+	 * @param array  $results     Search results.
+	 * @param string $type        Search type (files/database).
+	 */
+	public function save_search_results( $search_term, $results, $type = 'all' ) {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . 'wpsf_search_history';
+
+		// Create table if not exists.
+		$this->maybe_create_history_table();
+
+		$wpdb->insert(
+			$table_name,
+			array(
+				'search_id'    => $this->search_id,
+				'search_term'  => $search_term,
+				'search_type'  => $type,
+				'results'      => wp_json_encode( $results ),
+				'created_at'   => current_time( 'mysql' ),
+				'user_id'      => get_current_user_id(),
+			),
+			array( '%s', '%s', '%s', '%s', '%s', '%d' )
+		);
+	}
+
+	/**
+	 * Create search history table if not exists
+	 */
+	private function maybe_create_history_table() {
+		global $wpdb;
+
+		$table_name      = $wpdb->prefix . 'wpsf_search_history';
+		$charset_collate = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE IF NOT EXISTS {$table_name} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			search_id varchar(50) NOT NULL,
+			search_term text NOT NULL,
+			search_type varchar(20) NOT NULL DEFAULT 'all',
+			results longtext NOT NULL,
+			created_at datetime NOT NULL,
+			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY (id),
+			KEY search_id (search_id),
+			KEY created_at (created_at)
+		) {$charset_collate};";
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( $sql );
+	}
+
+	/**
+	 * Get search history
+	 *
+	 * @param int $limit Number of results to return.
+	 * @return array
+	 */
+	public function get_search_history( $limit = 50 ) {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . 'wpsf_search_history';
+
+		// Check if table exists.
+		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$table_name}'" ) !== $table_name ) {
+			return array();
+		}
+
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table_name} ORDER BY created_at DESC LIMIT %d",
+				$limit
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * Get specific search by ID
+	 *
+	 * @param string $search_id Search ID.
+	 * @return array|null
+	 */
+	public function get_search_by_id( $search_id ) {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . 'wpsf_search_history';
+
+		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$table_name}'" ) !== $table_name ) {
+			return null;
+		}
+
+		return $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT * FROM {$table_name} WHERE search_id = %s",
+				$search_id
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * Clear old search history
+	 *
+	 * @param int $days Number of days to keep.
+	 * @return int Number of deleted rows.
+	 */
+	public function clear_old_history( $days = 30 ) {
+		global $wpdb;
+
+		$table_name = $wpdb->prefix . 'wpsf_search_history';
+
+		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$table_name}'" ) !== $table_name ) {
+			return 0;
+		}
+
+		return $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$table_name} WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)",
+				$days
+			)
+		);
 	}
 
 	/**
@@ -52,6 +257,7 @@ class WPSF_Search_Engine {
 			'include_dirs'      => '',
 			'search_theme'      => true,
 			'search_plugins'    => true,
+			'search_core'       => false,
 			'search_database'   => true,
 		);
 
@@ -71,9 +277,15 @@ class WPSF_Search_Engine {
 		$results = array(
 			'theme_files'   => array(),
 			'plugin_files'  => array(),
+			'core_files'    => array(),
 			'total_theme'   => 0,
 			'total_plugins' => 0,
+			'total_core'    => 0,
 		);
+
+		// Count total files for progress.
+		$total_files = $this->count_total_files();
+		$this->init_progress( $total_files );
 
 		// Search active theme.
 		if ( $this->options['search_theme'] ) {
@@ -89,7 +301,99 @@ class WPSF_Search_Engine {
 			$results['total_plugins'] = $plugin_results['total'];
 		}
 
+		// Search WordPress core.
+		if ( $this->options['search_core'] ) {
+			$core_results = $this->search_core_files( $search_term );
+			$results['core_files'] = $core_results['files'];
+			$results['total_core'] = $core_results['total'];
+		}
+
+		// Mark progress as complete.
+		$this->progress['status'] = 'complete';
+		$this->save_progress();
+
+		// Save results.
+		$this->save_search_results( $search_term, $results, 'files' );
+
 		return $results;
+	}
+
+	/**
+	 * Count total files to scan
+	 *
+	 * @return int
+	 */
+	private function count_total_files() {
+		$count = 0;
+		$file_types = array( 'php', 'js', 'css', 'html', 'scss', 'less', 'sass' );
+
+		if ( $this->options['search_theme'] ) {
+			$theme = wp_get_theme();
+			$count += $this->count_files_in_dir( $theme->get_stylesheet_directory(), $file_types );
+			if ( $theme->parent() ) {
+				$count += $this->count_files_in_dir( $theme->get_template_directory(), $file_types );
+			}
+		}
+
+		if ( $this->options['search_plugins'] ) {
+			$count += $this->count_files_in_dir( WP_PLUGIN_DIR, $file_types );
+		}
+
+		if ( $this->options['search_core'] ) {
+			$count += $this->count_files_in_dir( ABSPATH, $file_types, array( 'wp-content', 'wp-includes' ) );
+		}
+
+		return $count;
+	}
+
+	/**
+	 * Count files in directory
+	 *
+	 * @param string $directory   Directory path.
+	 * @param array  $file_types  File extensions.
+	 * @param array  $exclude_dirs Directories to exclude.
+	 * @return int
+	 */
+	private function count_files_in_dir( $directory, $file_types, $exclude_dirs = array() ) {
+		if ( ! is_dir( $directory ) ) {
+			return 0;
+		}
+
+		$count = 0;
+		try {
+			$iterator = new RecursiveIteratorIterator(
+				new RecursiveDirectoryIterator( $directory, RecursiveDirectoryIterator::SKIP_DOTS ),
+				RecursiveIteratorIterator::SELF_FIRST
+			);
+
+			foreach ( $iterator as $file ) {
+				if ( ! $file->isFile() ) {
+					continue;
+				}
+
+				// Check excluded directories.
+				$path = $file->getPathname();
+				$skip = false;
+				foreach ( $exclude_dirs as $exclude ) {
+					if ( false !== strpos( $path, $exclude ) ) {
+						$skip = true;
+						break;
+					}
+				}
+				if ( $skip ) {
+					continue;
+				}
+
+				$extension = strtolower( $file->getExtension() );
+				if ( in_array( $extension, $file_types, true ) ) {
+					$count++;
+				}
+			}
+		} catch ( Exception $e ) {
+			return 0;
+		}
+
+		return $count;
 	}
 
 	/**
@@ -164,6 +468,48 @@ class WPSF_Search_Engine {
 	}
 
 	/**
+	 * Search WordPress core files
+	 *
+	 * @param string $search_term Search term.
+	 * @return array
+	 */
+	private function search_core_files( $search_term ) {
+		$results = array(
+			'files' => array(),
+			'total' => 0,
+		);
+
+		$core_dirs = array(
+			ABSPATH . 'wp-admin',
+			ABSPATH . 'wp-includes',
+		);
+
+		$file_types = array( 'php', 'js', 'css' );
+
+		// Exclude wp-content to avoid duplicate searches.
+		$core_exclude = array( 'wp-content' );
+
+		foreach ( $core_dirs as $core_dir ) {
+			if ( ! is_dir( $core_dir ) ) {
+				continue;
+			}
+
+			$dir_results = $this->scan_directory( $core_dir, $search_term, $file_types, 'core', $core_exclude );
+			$results['files'] = array_merge( $results['files'], $dir_results['files'] );
+			$results['total'] += $dir_results['total'];
+
+			// Limit results.
+			if ( count( $results['files'] ) >= $this->max_results ) {
+				$results['files'] = array_slice( $results['files'], 0, $this->max_results );
+				$results['limited'] = true;
+				break;
+			}
+		}
+
+		return $results;
+	}
+
+	/**
 	 * Scan directory recursively
 	 *
 	 * @param string $directory Base directory.
@@ -172,7 +518,7 @@ class WPSF_Search_Engine {
 	 * @param string $source_type Source type (theme/plugin).
 	 * @return array
 	 */
-	private function scan_directory( $directory, $search_term, $file_types, $source_type ) {
+	private function scan_directory( $directory, $search_term, $file_types, $source_type, $core_exclude_dirs = array() ) {
 		$results = array(
 			'files'   => array(),
 			'total'   => 0,
@@ -184,6 +530,7 @@ class WPSF_Search_Engine {
 		if ( ! empty( $this->options['exclude_dirs'] ) ) {
 			$exclude_dirs = array_map( 'trim', explode( ',', $this->options['exclude_dirs'] ) );
 		}
+		$exclude_dirs = array_merge( $exclude_dirs, $core_exclude_dirs );
 
 		// Use RecursiveDirectoryIterator for memory efficiency.
 		try {
@@ -195,6 +542,9 @@ class WPSF_Search_Engine {
 			$chunk_counter = 0;
 
 			foreach ( $iterator as $file ) {
+				// Update progress.
+				$this->update_progress( $file->getFilename() );
+
 				// Check memory usage and pause if needed.
 				if ( ++$chunk_counter > WPSF_FILE_CHUNK_SIZE ) {
 					$chunk_counter = 0;
@@ -374,6 +724,16 @@ class WPSF_Search_Engine {
 			if ( $theme->parent() && 0 === strpos( $file_path, $theme->get_template_directory() ) ) {
 				return $theme->parent()->get( 'Name' ) . ' (Parent)';
 			}
+		}
+
+		if ( 'core' === $source_type ) {
+			if ( false !== strpos( $file_path, 'wp-admin' ) ) {
+				return 'WordPress Core (Admin)';
+			}
+			if ( false !== strpos( $file_path, 'wp-includes' ) ) {
+				return 'WordPress Core (Includes)';
+			}
+			return 'WordPress Core';
 		}
 
 		if ( 'plugin' === $source_type ) {

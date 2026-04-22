@@ -77,6 +77,27 @@ function wpsf_activate() {
 		$role->add_cap( 'wpsf_access' );
 	}
 
+	// Create search history table.
+	global $wpdb;
+	$table_name      = $wpdb->prefix . 'wpsf_search_history';
+	$charset_collate = $wpdb->get_charset_collate();
+
+	$sql = "CREATE TABLE IF NOT EXISTS {$table_name} (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		search_id varchar(50) NOT NULL,
+		search_term text NOT NULL,
+		search_type varchar(20) NOT NULL DEFAULT 'all',
+		results longtext NOT NULL,
+		created_at datetime NOT NULL,
+		user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+		PRIMARY KEY (id),
+		KEY search_id (search_id),
+		KEY created_at (created_at)
+	) {$charset_collate};";
+
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	dbDelta( $sql );
+
 	do_action( 'wpsf_activated' );
 }
 register_activation_hook( __FILE__, 'wpsf_activate' );

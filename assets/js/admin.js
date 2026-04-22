@@ -186,7 +186,6 @@
     WPSF.showProgress = function(show) {
         if (show) {
             $('#wpsf-progress-container').addClass('active');
-            this.startProgressPolling();
         } else {
             $('#wpsf-progress-container').removeClass('active');
         }
@@ -238,6 +237,7 @@
                 if (response.success) {
                     WPSF.searchResults.files = response.data.results;
                     WPSF.currentSearchId = response.data.search_id;
+                    WPSF.startProgressPolling();
                 } else {
                     WPSF.searchResults.files = {
                         theme_files: [],
@@ -288,6 +288,7 @@
                     WPSF.searchResults.database = response.data.results;
                     if (!WPSF.currentSearchId) {
                         WPSF.currentSearchId = response.data.search_id;
+                        WPSF.startProgressPolling();
                     }
                 } else {
                     WPSF.searchResults.database = {
@@ -587,7 +588,6 @@
 
         var html = '<table class="wpsf-results-table"><thead><tr>' +
             '<th>' + (type === 'theme' ? 'Theme' : 'Plugin') + '</th>' +
-            '<th>File Path</th>' +
             '<th>Matches</th>' +
             '<th>Action</th>' +
             '</tr></thead><tbody>';
@@ -599,7 +599,6 @@
 
             html += '<tr>';
             html += '<td><span class="wpsf-source-badge ' + type + '">' + this.escapeHtml(sourceName) + '</span></td>';
-            html += '<td class="wpsf-file-path">' + this.escapeHtml(path) + '</td>';
 
             // Matches
             html += '<td>';

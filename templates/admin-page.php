@@ -68,18 +68,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<div class="wpsf-option-group">
 					<h4><?php esc_html_e( 'File Search', 'wpsf' ); ?></h4>
 					<label>
-						<input type="checkbox" id="wpsf-search-theme" name="wpsf_search_theme" value="1" checked>
-						<?php esc_html_e( 'Search theme files', 'wpsf' ); ?>
+						<input type="checkbox" id="wpsf-search-all-files" name="wpsf_search_all_files" value="1">
+						<?php esc_html_e( 'Search ALL files in WordPress root', 'wpsf' ); ?>
+						<small style="color:#646970;display:block;"><?php esc_html_e( '(includes themes, plugins, core, uploads, and all other directories)', 'wpsf' ); ?></small>
 					</label>
-					<label>
-						<input type="checkbox" id="wpsf-search-plugins" name="wpsf_search_plugins" value="1" checked>
-						<?php esc_html_e( 'Search plugin files', 'wpsf' ); ?>
-					</label>
-					<label>
-						<input type="checkbox" id="wpsf-search-core" name="wpsf_search_core" value="1">
-						<?php esc_html_e( 'Search WordPress core files', 'wpsf' ); ?>
-						<small style="color:#646970;display:block;"><?php esc_html_e( '(wp-admin, wp-includes)', 'wpsf' ); ?></small>
-					</label>
+					<div id="wpsf-specific-search-options" style="margin-left:20px;margin-top:10px;">
+						<label>
+							<input type="checkbox" id="wpsf-search-theme" name="wpsf_search_theme" value="1" checked>
+							<?php esc_html_e( 'Search theme files', 'wpsf' ); ?>
+						</label>
+						<label>
+							<input type="checkbox" id="wpsf-search-plugins" name="wpsf_search_plugins" value="1" checked>
+							<?php esc_html_e( 'Search plugin files', 'wpsf' ); ?>
+						</label>
+						<label>
+							<input type="checkbox" id="wpsf-search-core" name="wpsf_search_core" value="1">
+							<?php esc_html_e( 'Search WordPress core files', 'wpsf' ); ?>
+							<small style="color:#646970;display:block;"><?php esc_html_e( '(wp-admin, wp-includes)', 'wpsf' ); ?></small>
+						</label>
+					</div>
 				</div>
 
 				<div class="wpsf-option-group">

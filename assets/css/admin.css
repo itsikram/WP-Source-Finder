@@ -542,6 +542,12 @@
     color: #1d2327;
 }
 
+/* All Files Badge */
+.wpsf-source-badge.all {
+    background: #2271b1;
+    color: #fff;
+}
+
 /* History Modal */
 #wpsf-history-modal .widefat {
     width: 100%;

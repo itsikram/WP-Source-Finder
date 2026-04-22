@@ -59,6 +59,9 @@
         // Filter checkboxes
         $('input[name="wpsf_search_filter"]').on('change', this.handleFilterChange.bind(this));
 
+        // Search all files toggle
+        $('#wpsf-search-all-files').on('change', this.handleAllFilesToggle.bind(this));
+
         // Collapsible headers
         $(document).on('click', '.wpsf-collapsible-header', this.toggleCollapsible.bind(this));
 
@@ -208,6 +211,7 @@
         options.search_database = (filter === 'all' || filter === 'database') ? 'true' : 'false';
 
         // Theme, plugin, and core search
+        options.search_all_files = $('#wpsf-search-all-files').is(':checked') ? 'true' : 'false';
         options.search_theme = $('#wpsf-search-theme').is(':checked') ? 'true' : 'false';
         options.search_plugins = $('#wpsf-search-plugins').is(':checked') ? 'true' : 'false';
         options.search_core = $('#wpsf-search-core').is(':checked') ? 'true' : 'false';
@@ -494,8 +498,15 @@
      */
     WPSF.showResults = function() {
         this.updateTabCounts();
-        this.renderThemeResults();
-        this.renderPluginResults();
+
+        // If all_files search was performed, show in theme tab
+        var hasAllFiles = this.searchResults.files && this.searchResults.files.all_files && this.searchResults.files.all_files.length > 0;
+        if (hasAllFiles) {
+            this.renderAllFilesResults();
+        } else {
+            this.renderThemeResults();
+            this.renderPluginResults();
+        }
         this.renderDatabaseResults();
 
         $('#wpsf-results-section').addClass('active');
@@ -576,6 +587,18 @@
     };
 
     /**
+     * Render all files results (A-Z complete search)
+     */
+    WPSF.renderAllFilesResults = function() {
+        var files = (this.searchResults.files && this.searchResults.files.all_files) || [];
+        var html = this.renderFileResults(files, 'all');
+        // Display in theme tab since we're showing all files
+        $('#wpsf-theme-results').html(html);
+        // Clear other tabs
+        $('#wpsf-plugin-results').html('<div class="wpsf-no-results"><h3>' + wpsf_admin.strings.no_results + '</h3></div>');
+    };
+
+    /**
      * Render file results HTML
      */
     WPSF.renderFileResults = function(files, type) {
@@ -586,8 +609,18 @@
         var searchTerm = $('#wpsf-search-term').val().trim();
         var isRegex = $('#wpsf-regex').is(':checked');
 
+        // Determine header based on type
+        var headerLabel = 'Plugin';
+        if (type === 'theme') {
+            headerLabel = 'Theme';
+        } else if (type === 'core') {
+            headerLabel = 'Core';
+        } else if (type === 'all') {
+            headerLabel = 'File Location';
+        }
+
         var html = '<table class="wpsf-results-table"><thead><tr>' +
-            '<th>' + (type === 'theme' ? 'Theme' : 'Plugin') + '</th>' +
+            '<th>' + headerLabel + '</th>' +
             '<th>Matches</th>' +
             '<th>Action</th>' +
             '</tr></thead><tbody>';
@@ -596,6 +629,17 @@
             var file = files[i];
             var sourceName = file.source_name || 'Unknown';
             var path = file.path || file.full_path || '';
+
+            // For all_files type, show the relative path
+            if (type === 'all' && file.full_path) {
+                // Extract directory from full path for display
+                var parts = file.full_path.split('/');
+                if (parts.length > 2) {
+                    sourceName = parts.slice(-2, -1)[0] || parts[parts.length - 1];
+                } else {
+                    sourceName = file.full_path.substring(file.full_path.lastIndexOf('/') + 1);
+                }
+            }
 
             html += '<tr>';
             html += '<td><span class="wpsf-source-badge ' + type + '">' + this.escapeHtml(sourceName) + '</span></td>';
@@ -921,6 +965,18 @@
             $('#wpsf-search-theme, #wpsf-search-plugins').closest('label').hide();
         } else {
             $('#wpsf-search-theme, #wpsf-search-plugins').closest('label').show();
+        }
+    };
+
+    /**
+     * Handle all files toggle
+     */
+    WPSF.handleAllFilesToggle = function() {
+        var isChecked = $('#wpsf-search-all-files').is(':checked');
+        if (isChecked) {
+            $('#wpsf-specific-search-options').slideUp();
+        } else {
+            $('#wpsf-specific-search-options').slideDown();
         }
     };
 

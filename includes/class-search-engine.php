@@ -260,6 +260,7 @@ class WPSF_Search_Engine {
 			'search_plugins'    => true,
 			'search_core'       => false,
 			'search_database'   => true,
+			'search_all_files'  => false,
 		);
 
 		$options = wp_parse_args( $options, $defaults );
@@ -290,34 +291,43 @@ class WPSF_Search_Engine {
 			'theme_files'   => array(),
 			'plugin_files'  => array(),
 			'core_files'    => array(),
+			'all_files'     => array(),
 			'total_theme'   => 0,
 			'total_plugins' => 0,
 			'total_core'    => 0,
+			'total_all'     => 0,
 		);
 
 		// Count total files for progress.
 		$total_files = $this->count_total_files();
 		$this->init_progress( $total_files );
 
-		// Search active theme.
-		if ( $this->options['search_theme'] ) {
-			$theme_results = $this->search_theme_files( $search_term );
-			$results['theme_files'] = $theme_results['files'];
-			$results['total_theme'] = $theme_results['total'];
-		}
+		// Search ALL files in WordPress root (A-Z complete search).
+		if ( $this->options['search_all_files'] ) {
+			$all_results = $this->search_all_files( $search_term );
+			$results['all_files'] = $all_results['files'];
+			$results['total_all'] = $all_results['total'];
+		} else {
+			// Search active theme.
+			if ( $this->options['search_theme'] ) {
+				$theme_results = $this->search_theme_files( $search_term );
+				$results['theme_files'] = $theme_results['files'];
+				$results['total_theme'] = $theme_results['total'];
+			}
 
-		// Search plugins.
-		if ( $this->options['search_plugins'] ) {
-			$plugin_results = $this->search_plugin_files( $search_term );
-			$results['plugin_files'] = $plugin_results['files'];
-			$results['total_plugins'] = $plugin_results['total'];
-		}
+			// Search plugins.
+			if ( $this->options['search_plugins'] ) {
+				$plugin_results = $this->search_plugin_files( $search_term );
+				$results['plugin_files'] = $plugin_results['files'];
+				$results['total_plugins'] = $plugin_results['total'];
+			}
 
-		// Search WordPress core.
-		if ( $this->options['search_core'] ) {
-			$core_results = $this->search_core_files( $search_term );
-			$results['core_files'] = $core_results['files'];
-			$results['total_core'] = $core_results['total'];
+			// Search WordPress core.
+			if ( $this->options['search_core'] ) {
+				$core_results = $this->search_core_files( $search_term );
+				$results['core_files'] = $core_results['files'];
+				$results['total_core'] = $core_results['total'];
+			}
 		}
 
 		// Mark progress as complete.
@@ -338,6 +348,21 @@ class WPSF_Search_Engine {
 	private function count_total_files() {
 		$count = 0;
 		$file_types = array( 'php', 'js', 'css', 'html', 'scss', 'less', 'sass' );
+
+		// If searching ALL files, count everything in WordPress root.
+		if ( $this->options['search_all_files'] ) {
+			$exclude_dirs = array(
+				'node_modules',
+				'vendor',
+				'.git',
+				'cache',
+			);
+			if ( ! empty( $this->options['exclude_dirs'] ) ) {
+				$user_excludes = array_map( 'trim', explode( ',', $this->options['exclude_dirs'] ) );
+				$exclude_dirs = array_merge( $exclude_dirs, $user_excludes );
+			}
+			return $this->count_files_in_dir( ABSPATH, array(), $exclude_dirs ); // Empty file_types = all files.
+		}
 
 		if ( $this->options['search_theme'] ) {
 			$theme = wp_get_theme();
@@ -396,9 +421,14 @@ class WPSF_Search_Engine {
 					continue;
 				}
 
-				$extension = strtolower( $file->getExtension() );
-				if ( in_array( $extension, $file_types, true ) ) {
+				// If file_types is empty, count ALL files.
+				if ( empty( $file_types ) ) {
 					$count++;
+				} else {
+					$extension = strtolower( $file->getExtension() );
+					if ( in_array( $extension, $file_types, true ) ) {
+						$count++;
+					}
 				}
 			}
 		} catch ( Exception $e ) {
@@ -515,6 +545,145 @@ class WPSF_Search_Engine {
 				$results['files'] = array_slice( $results['files'], 0, $this->max_results );
 				$results['limited'] = true;
 				break;
+			}
+		}
+
+		return $results;
+	}
+
+	/**
+	 * Search ALL files in WordPress root directory (A-Z complete search)
+	 *
+	 * @param string $search_term Search term.
+	 * @return array
+	 */
+	private function search_all_files( $search_term ) {
+		$results = array(
+			'files' => array(),
+			'total' => 0,
+		);
+
+		// All file types - comprehensive search.
+		$file_types = array(
+			'php', 'js', 'css', 'html', 'htm', 'scss', 'less', 'sass',
+			'txt', 'md', 'json', 'xml', 'yaml', 'yml',
+			'sql', 'log', 'ini', 'conf', 'htaccess',
+			'jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'ico',
+			'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+			'zip', 'tar', 'gz', 'rar', '7z',
+			'woff', 'woff2', 'ttf', 'otf', 'eot',
+			'mp3', 'mp4', 'avi', 'mov', 'webm',
+			// Add any other extensions.
+		);
+
+		// Default exclude directories.
+		$exclude_dirs = array(
+			'node_modules',
+			'vendor',
+			'.git',
+			'.svn',
+			'.hg',
+			'.bzr',
+			'cache',
+			'wp-content/cache',
+			'wp-content/uploads/wpcf7_captcha',
+			'wp-content/uploads/wc-logs',
+		);
+
+		// Add user-specified exclude dirs.
+		if ( ! empty( $this->options['exclude_dirs'] ) ) {
+			$user_excludes = array_map( 'trim', explode( ',', $this->options['exclude_dirs'] ) );
+			$exclude_dirs = array_merge( $exclude_dirs, $user_excludes );
+		}
+
+		$dir_results = $this->scan_directory_full( ABSPATH, $search_term, $file_types, 'all', $exclude_dirs );
+		$results['files'] = $dir_results['files'];
+		$results['total'] = $dir_results['total'];
+		$results['limited'] = $dir_results['limited'];
+
+		return $results;
+	}
+
+	/**
+	 * Scan directory recursively (full search version)
+	 *
+	 * @param string $directory    Base directory.
+	 * @param string $search_term  Search term.
+	 * @param array  $file_types   Allowed file types.
+	 * @param string $source_type  Source type.
+	 * @param array  $exclude_dirs Directories to exclude.
+	 * @return array
+	 */
+	private function scan_directory_full( $directory, $search_term, $file_types, $source_type, $exclude_dirs = array() ) {
+		$results = array(
+			'files'   => array(),
+			'total'   => 0,
+			'limited' => false,
+		);
+
+		// Use RecursiveDirectoryIterator for memory efficiency.
+		try {
+			$iterator = new RecursiveIteratorIterator(
+				new RecursiveDirectoryIterator( $directory, RecursiveDirectoryIterator::SKIP_DOTS ),
+				RecursiveIteratorIterator::SELF_FIRST
+			);
+
+			$chunk_counter = 0;
+
+			foreach ( $iterator as $file ) {
+				// Update progress.
+				$this->update_progress( $file->getFilename() );
+
+				// Check memory usage and pause if needed.
+				if ( ++$chunk_counter > WPSF_FILE_CHUNK_SIZE ) {
+					$chunk_counter = 0;
+					if ( memory_get_usage( true ) > 62914560 ) { // 60MB.
+						gc_collect_cycles();
+					}
+				}
+
+				if ( ! $file->isFile() ) {
+					continue;
+				}
+
+				$path = $file->getPathname();
+
+				// Check excluded directories.
+				$skip = false;
+				foreach ( $exclude_dirs as $exclude ) {
+					if ( ! empty( $exclude ) && strpos( $path, DIRECTORY_SEPARATOR . $exclude . DIRECTORY_SEPARATOR ) !== false ||
+						 strpos( $path, DIRECTORY_SEPARATOR . $exclude ) === strlen( $path ) - strlen( DIRECTORY_SEPARATOR . $exclude ) ) {
+						$skip = true;
+						break;
+					}
+				}
+
+				if ( $skip ) {
+					continue;
+				}
+
+				// Get file extension.
+				$ext = strtolower( $file->getExtension() );
+
+				// Search in ALL files - binary files are searched too, but content is treated as text.
+				$file_results = $this->search_in_file( $path, $search_term, $source_type );
+
+				if ( ! empty( $file_results ) ) {
+					$results['files'][] = $file_results;
+					++$results['total'];
+
+					// Limit results.
+					if ( count( $results['files'] ) >= $this->max_results ) {
+						$results['files'] = array_slice( $results['files'], 0, $this->max_results );
+						$results['limited'] = true;
+						break;
+					}
+				}
+			}
+		} catch ( Exception $e ) {
+			// Log error but continue.
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'WPSF: Error scanning directory ' . $directory . ': ' . $e->getMessage() );
 			}
 		}
 

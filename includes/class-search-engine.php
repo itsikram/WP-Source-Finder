@@ -262,7 +262,18 @@ class WPSF_Search_Engine {
 			'search_database'   => true,
 		);
 
-		$this->options = wp_parse_args( $options, $defaults );
+		$options = wp_parse_args( $options, $defaults );
+
+		// Convert string booleans to actual booleans (from JavaScript).
+		foreach ( $options as $key => $value ) {
+			if ( 'true' === $value ) {
+				$options[ $key ] = true;
+			} elseif ( 'false' === $value ) {
+				$options[ $key ] = false;
+			}
+		}
+
+		$this->options = $options;
 	}
 
 	/**

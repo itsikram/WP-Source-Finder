@@ -927,20 +927,23 @@ class WPSF_Search_Engine {
 			$posts = $wpdb->get_results( $query );
 
 			foreach ( $posts as $post ) {
-				$results[] = array(
-					'table'       => 'posts',
-					'id'          => $post->ID,
-					'title'       => $post->post_title,
-					'field'       => 'post_title',
-					'post_type'   => $post->post_type,
-					'post_status' => $post->post_status,
-					'match'       => $this->find_matches_in_content( $post->post_title, $search_term, $is_regex ),
-					'edit_link'   => get_edit_post_link( $post->ID, 'raw' ),
-					'view_link'   => get_permalink( $post->ID ),
-				);
+				$match = $this->find_matches_in_content( $post->post_title, $search_term, $is_regex );
+				if ( ! empty( $match ) ) {
+					$results[] = array(
+						'table'       => 'posts',
+						'id'          => $post->ID,
+						'title'       => $post->post_title,
+						'field'       => 'post_title',
+						'post_type'   => $post->post_type,
+						'post_status' => $post->post_status,
+						'match'       => $match,
+						'edit_link'   => get_edit_post_link( $post->ID, 'raw' ),
+						'view_link'   => get_permalink( $post->ID ),
+					);
 
-				if ( count( $results ) >= $remaining ) {
-					break;
+					if ( count( $results ) >= $remaining ) {
+						break;
+					}
 				}
 			}
 		}
@@ -1283,6 +1286,24 @@ class WPSF_Search_Engine {
 		$exact_match    = $this->options['exact_match'];
 
 		$content = wp_strip_all_tags( $content );
+
+		// First check if content actually contains the search term.
+		$has_match = false;
+		if ( $is_regex ) {
+			$pattern = '/' . $search_term . '/' . ( $case_sensitive ? '' : 'i' );
+			$has_match = preg_match( $pattern, $content );
+		} else {
+			if ( $case_sensitive ) {
+				$has_match = ( false !== strpos( $content, $search_term ) );
+			} else {
+				$has_match = ( false !== stripos( $content, $search_term ) );
+			}
+		}
+
+		// If no match found, return empty string.
+		if ( ! $has_match ) {
+			return '';
+		}
 
 		if ( strlen( $content ) > 300 ) {
 			// Find position of match.

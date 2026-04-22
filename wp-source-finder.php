@@ -1,0 +1,96 @@
+<?php
+/**
+ * Plugin Name: WP Source Finder
+ * Plugin URI: https://example.com/wp-source-finder
+ * Description: Find the source of any text, HTML, CSS class, or ID within your WordPress installation. Searches themes, plugins, and database.
+ * Version: 1.0.0
+ * Author: WP Source Finder Team
+ * Author URI: https://example.com
+ * License: GPL v2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain: wpsf
+ * Domain Path: /languages
+ *
+ * @package WP_Source_Finder
+ */
+
+// Exit if accessed directly.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// Define plugin constants.
+define( 'WPSF_VERSION', '1.0.0' );
+define( 'WPSF_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
+define( 'WPSF_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
+define( 'WPSF_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
+define( 'WPSF_RESULTS_PER_PAGE', 50 );
+define( 'WPSF_FILE_CHUNK_SIZE', 100 );
+
+// Autoloader.
+spl_autoload_register( 'wpsf_autoloader' );
+
+/**
+ * Autoloader function
+ *
+ * @param string $class Class name.
+ */
+function wpsf_autoloader( $class ) {
+	$prefix = 'WPSF_';
+
+	// If the class does not use our prefix, bail.
+	if ( 0 !== strpos( $class, $prefix ) ) {
+		return;
+	}
+
+	// Remove prefix.
+	$class = str_replace( $prefix, '', $class );
+
+	// Convert to file path.
+	$file = WPSF_PLUGIN_DIR . 'includes/class-' . str_replace( '_', '-', strtolower( $class ) ) . '.php';
+
+	// If file exists, include it.
+	if ( file_exists( $file ) ) {
+		require_once $file;
+	}
+}
+
+/**
+ * Initialize the plugin
+ */
+function wpsf_init() {
+	// Load admin functionality.
+	if ( is_admin() ) {
+		WPSF_Admin::instance();
+		WPSF_Ajax_Handler::instance();
+	}
+}
+add_action( 'plugins_loaded', 'wpsf_init' );
+
+/**
+ * Activation hook
+ */
+function wpsf_activate() {
+	// Set default capabilities.
+	$role = get_role( 'administrator' );
+	if ( $role ) {
+		$role->add_cap( 'wpsf_access' );
+	}
+
+	do_action( 'wpsf_activated' );
+}
+register_activation_hook( __FILE__, 'wpsf_activate' );
+
+/**
+ * Deactivation hook
+ */
+function wpsf_deactivate() {
+	// Remove capabilities.
+	$role = get_role( 'administrator' );
+	if ( $role ) {
+		$role->remove_cap( 'wpsf_access' );
+	}
+
+	do_action( 'wpsf_deactivated' );
+}
+register_deactivation_hook( __FILE__, 'wpsf_deactivate' );

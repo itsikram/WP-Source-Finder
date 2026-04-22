@@ -156,6 +156,7 @@
      */
     WPSF.checkProgress = function() {
         if (!this.currentSearchId) {
+            console.log('WPSF: checkProgress - no search ID');
             return;
         }
 
@@ -183,13 +184,21 @@
         var status = progress.status || 'scanning';
         var currentFile = progress.current_file || '';
 
+        console.log('WPSF: updateProgressUI - pct=' + percentage + ', status=' + status);
+
         $('#wpsf-progress-bar').css('width', percentage + '%');
         $('#wpsf-progress-text').text(percentage + '% - ' + status);
         $('#wpsf-progress-current').text(currentFile);
 
+        // Ensure progress bar is visible while scanning
+        if (status !== 'complete') {
+            WPSF.showProgress(true);
+        }
+
         // If status is complete, stop polling and show results
         if (status === 'complete') {
             this.stopProgressPolling();
+            this.showResults();
         }
     };
 
@@ -221,22 +230,28 @@
      * Update results with incremental data
      */
     WPSF.updateIncrementalResults = function(data) {
+        console.log('WPSF: updateIncrementalResults called', data);
+
         // Merge new results with existing
         var hasNew = false;
 
         if (data.theme_files && data.theme_files.length > 0) {
+            console.log('WPSF: Found ' + data.theme_files.length + ' new theme files');
             this.searchResults.files.theme_files = this.searchResults.files.theme_files.concat(data.theme_files);
             hasNew = true;
         }
         if (data.plugin_files && data.plugin_files.length > 0) {
+            console.log('WPSF: Found ' + data.plugin_files.length + ' new plugin files');
             this.searchResults.files.plugin_files = this.searchResults.files.plugin_files.concat(data.plugin_files);
             hasNew = true;
         }
         if (data.core_files && data.core_files.length > 0) {
+            console.log('WPSF: Found ' + data.core_files.length + ' new core files');
             this.searchResults.files.core_files = this.searchResults.files.core_files.concat(data.core_files);
             hasNew = true;
         }
         if (data.all_files && data.all_files.length > 0) {
+            console.log('WPSF: Found ' + data.all_files.length + ' new all files');
             if (!this.searchResults.files.all_files) {
                 this.searchResults.files.all_files = [];
             }
@@ -246,6 +261,7 @@
 
         // If we have new results, update the display
         if (hasNew) {
+            console.log('WPSF: Calling showResults()');
             this.showResults();
         }
     };
@@ -564,13 +580,17 @@
      * Show results
      */
     WPSF.showResults = function() {
+        console.log('WPSF: showResults() called');
+
         this.updateTabCounts();
 
         // If all_files search was performed, show in theme tab
         var hasAllFiles = this.searchResults.files && this.searchResults.files.all_files && this.searchResults.files.all_files.length > 0;
         if (hasAllFiles) {
+            console.log('WPSF: Rendering all files results');
             this.renderAllFilesResults();
         } else {
+            console.log('WPSF: Rendering theme and plugin results');
             this.renderThemeResults();
             this.renderPluginResults();
         }
@@ -580,6 +600,11 @@
 
         // Show first tab with results
         this.activateFirstNonEmptyTab();
+
+        // Ensure progress bar stays visible during scanning
+        if (this.isSearching) {
+            this.showProgress(true);
+        }
     };
 
     /**

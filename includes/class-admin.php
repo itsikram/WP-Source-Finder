@@ -5,6 +5,7 @@
  * Handles admin UI and menu registration
  *
  * @package WP_Source_Finder
+ * @license GPL-2.0-or-later
  */
 
 // Exit if accessed directly.

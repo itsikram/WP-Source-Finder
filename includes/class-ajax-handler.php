@@ -104,9 +104,20 @@ class WPSF_Ajax_Handler {
 			wp_send_json_error( array( 'message' => __( 'Please enter a search term.', 'wpsf' ) ) );
 		}
 
+		// Debug logging.
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: Database search term: ' . $search_term );
+			error_log( 'WPSF: Options: ' . wp_json_encode( $options ) );
+		}
+
 		$search_engine = new WPSF_Search_Engine();
 		$results       = $search_engine->search_database( $search_term, $options );
 		$search_id     = $search_engine->get_search_id();
+
+		// Debug logging.
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: Database results total: ' . $results['total'] );
+		}
 
 		// Save results.
 		$search_engine->save_search_results( $search_term, $results, 'database' );

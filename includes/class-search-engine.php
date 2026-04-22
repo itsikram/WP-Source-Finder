@@ -811,6 +811,12 @@ class WPSF_Search_Engine {
 
 		$this->set_options( $options );
 
+		// Debug logging.
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: search_database options: ' . wp_json_encode( $this->options ) );
+			error_log( 'WPSF: search_database search_database option: ' . ( $this->options['search_database'] ? 'true' : 'false' ) );
+		}
+
 		$results = array(
 			'posts'      => array(),
 			'postmeta'   => array(),
@@ -823,6 +829,9 @@ class WPSF_Search_Engine {
 		);
 
 		if ( ! $this->options['search_database'] ) {
+			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+				error_log( 'WPSF: search_database - SKIPPED because search_database is false' );
+			}
 			return $results;
 		}
 
@@ -834,8 +843,15 @@ class WPSF_Search_Engine {
 		$like = $case_sensitive ? 'LIKE BINARY' : 'LIKE';
 		$search_pattern = $exact_match ? $search_term : '%' . $wpdb->esc_like( $search_term ) . '%';
 
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: search_database - like=' . $like . ', pattern=' . $search_pattern );
+		}
+
 		// 1. Search posts.
 		$results['posts'] = $this->search_posts_table( $search_term, $search_pattern, $like, $is_regex );
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: Posts found: ' . count( $results['posts'] ) );
+		}
 		$results['total'] += count( $results['posts'] );
 
 		// 2. Search postmeta.

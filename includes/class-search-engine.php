@@ -887,7 +887,11 @@ class WPSF_Search_Engine {
 		$results = array();
 
 		// Get table columns.
-		$columns = $wpdb->get_results( "SHOW COLUMNS FROM {$table}" );
+		$columns = $wpdb->get_results( "SHOW COLUMNS FROM `{$table}`" );
+
+		if ( empty( $columns ) ) {
+			return $results;
+		}
 
 		// Find text-based columns.
 		$text_columns = array();
@@ -905,14 +909,14 @@ class WPSF_Search_Engine {
 			return $results;
 		}
 
-		// Build WHERE clause for all text columns.
+		// Build WHERE clause for all text columns with backticks for reserved keywords.
 		$where_clauses = array();
 		foreach ( $text_columns as $column ) {
-			$where_clauses[] = "{$column} {$like} %s";
+			$where_clauses[] = "`{$column}` {$like} %s";
 		}
 
-		// Build and execute query.
-		$query = "SELECT * FROM {$table} WHERE " . implode( ' OR ', $where_clauses ) . ' LIMIT 50';
+		// Build and execute query with backticks around table name.
+		$query = "SELECT * FROM `{$table}` WHERE " . implode( ' OR ', $where_clauses ) . ' LIMIT 50';
 
 		// Prepare with search pattern for each column.
 		$prepare_args = array_fill( 0, count( $text_columns ), $search_pattern );

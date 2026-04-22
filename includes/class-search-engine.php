@@ -818,12 +818,7 @@ class WPSF_Search_Engine {
 		}
 
 		$results = array(
-			'posts'      => array(),
-			'postmeta'   => array(),
-			'options'    => array(),
-			'terms'      => array(),
-			'termmeta'   => array(),
-			'usermeta'   => array(),
+			'all_tables' => array(),
 			'total'      => 0,
 			'limited'    => false,
 		);
@@ -847,45 +842,106 @@ class WPSF_Search_Engine {
 			error_log( 'WPSF: search_database - like=' . $like . ', pattern=' . $search_pattern );
 		}
 
-		// 1. Search posts.
-		$results['posts'] = $this->search_posts_table( $search_term, $search_pattern, $like, $is_regex );
+		// Get all database tables.
+		$tables = $wpdb->get_col( 'SHOW TABLES' );
+
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-			error_log( 'WPSF: Posts found: ' . count( $results['posts'] ) );
-		}
-		$results['total'] += count( $results['posts'] );
-
-		// 2. Search postmeta.
-		if ( $results['total'] < $this->max_results ) {
-			$results['postmeta'] = $this->search_postmeta_table( $search_term, $search_pattern, $like, $is_regex );
-			$results['total'] += count( $results['postmeta'] );
+			error_log( 'WPSF: Found ' . count( $tables ) . ' tables to search' );
 		}
 
-		// 3. Search options.
-		if ( $results['total'] < $this->max_results ) {
-			$results['options'] = $this->search_options_table( $search_term, $search_pattern, $like, $is_regex );
-			$results['total'] += count( $results['options'] );
+		// Search each table.
+		foreach ( $tables as $table ) {
+			if ( $results['total'] >= $this->max_results ) {
+				$results['limited'] = true;
+				break;
+			}
+
+			$table_results = $this->search_table( $table, $search_term, $search_pattern, $like, $is_regex );
+
+			if ( ! empty( $table_results ) ) {
+				$results['all_tables'][ $table ] = $table_results;
+				$results['total'] += count( $table_results );
+			}
 		}
 
-		// 4. Search terms.
-		if ( $results['total'] < $this->max_results ) {
-			$results['terms'] = $this->search_terms_table( $search_term, $search_pattern, $like, $is_regex );
-			$results['total'] += count( $results['terms'] );
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( 'WPSF: Total results from all tables: ' . $results['total'] );
 		}
 
-		// 5. Search termmeta.
-		if ( $results['total'] < $this->max_results ) {
-			$results['termmeta'] = $this->search_termmeta_table( $search_term, $search_pattern, $like, $is_regex );
-			$results['total'] += count( $results['termmeta'] );
+		return $results;
+	}
+
+	/**
+	 * Search a specific database table
+	 *
+	 * @param string $table         Table name.
+	 * @param string $search_term   Original search term.
+	 * @param string $search_pattern Search pattern.
+	 * @param string $like          LIKE operator.
+	 * @param bool   $is_regex      Whether regex search.
+	 * @return array
+	 */
+	private function search_table( $table, $search_term, $search_pattern, $like, $is_regex ) {
+		global $wpdb;
+
+		$results = array();
+
+		// Get table columns.
+		$columns = $wpdb->get_results( "SHOW COLUMNS FROM {$table}" );
+
+		// Find text-based columns.
+		$text_columns = array();
+		foreach ( $columns as $column ) {
+			$type = strtolower( $column->Type );
+			// Search in text, varchar, char, blob, and longtext columns.
+			if ( strpos( $type, 'char' ) !== false ||
+				 strpos( $type, 'text' ) !== false ||
+				 strpos( $type, 'blob' ) !== false ) {
+				$text_columns[] = $column->Field;
+			}
 		}
 
-		// 6. Search usermeta.
-		if ( $results['total'] < $this->max_results ) {
-			$results['usermeta'] = $this->search_usermeta_table( $search_term, $search_pattern, $like, $is_regex );
-			$results['total'] += count( $results['usermeta'] );
+		if ( empty( $text_columns ) ) {
+			return $results;
 		}
 
-		if ( $results['total'] >= $this->max_results ) {
-			$results['limited'] = true;
+		// Build WHERE clause for all text columns.
+		$where_clauses = array();
+		foreach ( $text_columns as $column ) {
+			$where_clauses[] = "{$column} {$like} %s";
+		}
+
+		// Build and execute query.
+		$query = "SELECT * FROM {$table} WHERE " . implode( ' OR ', $where_clauses ) . ' LIMIT 50';
+
+		// Prepare with search pattern for each column.
+		$prepare_args = array_fill( 0, count( $text_columns ), $search_pattern );
+		array_unshift( $prepare_args, $query );
+
+		$rows = $wpdb->get_results( call_user_func_array( array( $wpdb, 'prepare' ), $prepare_args ) );
+
+		// Process results.
+		foreach ( $rows as $row ) {
+			$row_data = (array) $row;
+
+			// Find which columns matched.
+			$matches = array();
+			foreach ( $text_columns as $column ) {
+				if ( isset( $row_data[ $column ] ) ) {
+					$match_content = $this->find_matches_in_content( $row_data[ $column ], $search_term, $is_regex );
+					if ( ! empty( $match_content ) ) {
+						$matches[ $column ] = $match_content;
+					}
+				}
+			}
+
+			if ( ! empty( $matches ) ) {
+				$results[] = array(
+					'table'   => $table,
+					'row'     => $row_data,
+					'matches' => $matches,
+				);
+			}
 		}
 
 		return $results;

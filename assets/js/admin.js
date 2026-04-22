@@ -649,9 +649,8 @@
         var isRegex = $('#wpsf-regex').is(':checked');
         var $container = $('#wpsf-database-results');
 
-        var totalResults = (db.posts || []).length + (db.postmeta || []).length +
-                          (db.options || []).length + (db.terms || []).length +
-                          (db.termmeta || []).length + (db.usermeta || []).length;
+        var allTables = db.all_tables || {};
+        var totalResults = db.total || 0;
 
         if (totalResults === 0) {
             $container.html('<div class="wpsf-no-results"><h3>' + wpsf_admin.strings.no_results + '</h3></div>');
@@ -660,39 +659,17 @@
 
         var html = '';
 
-        // Posts
-        if (db.posts && db.posts.length > 0) {
-            html += this.renderDbSection('Posts', db.posts, 'post', searchTerm, isRegex);
-        }
-
-        // Post Meta
-        if (db.postmeta && db.postmeta.length > 0) {
-            html += this.renderDbSection('Post Meta', db.postmeta, 'postmeta', searchTerm, isRegex);
-        }
-
-        // Options
-        if (db.options && db.options.length > 0) {
-            html += this.renderDbSection('Options', db.options, 'options', searchTerm, isRegex);
-        }
-
-        // Terms
-        if (db.terms && db.terms.length > 0) {
-            html += this.renderDbSection('Terms', db.terms, 'terms', searchTerm, isRegex);
-        }
-
-        // Term Meta
-        if (db.termmeta && db.termmeta.length > 0) {
-            html += this.renderDbSection('Term Meta', db.termmeta, 'termmeta', searchTerm, isRegex);
-        }
-
-        // User Meta
-        if (db.usermeta && db.usermeta.length > 0) {
-            html += this.renderDbSection('User Meta', db.usermeta, 'usermeta', searchTerm, isRegex);
-        }
-
         // Limit notice
         if (db.limited) {
-            html = '<div class="wpsf-limit-notice"><p>Results limited. Try using more specific search terms.</p></div>' + html;
+            html = '<div class="wpsf-limit-notice"><p>Results limited. Try using more specific search terms.</p></div>';
+        }
+
+        // Render each table
+        for (var tableName in allTables) {
+            if (allTables.hasOwnProperty(tableName)) {
+                var tableResults = allTables[tableName];
+                html += this.renderDbTableSection(tableName, tableResults, searchTerm, isRegex);
+            }
         }
 
         $container.html(html);
@@ -700,7 +677,59 @@
     };
 
     /**
-     * Render database section
+     * Render database table section
+     */
+    WPSF.renderDbTableSection = function(tableName, items, searchTerm, isRegex) {
+        var html = '<div class="wpsf-collapsible open">';
+        html += '<div class="wpsf-collapsible-header">';
+        html += '<h3>Table: ' + tableName + ' <span class="wpsf-tab-count">' + items.length + '</span></h3>';
+        html += '<span class="wpsf-toggle-icon dashicons dashicons-arrow-down-alt2"></span>';
+        html += '</div>';
+        html += '<div class="wpsf-collapsible-content">';
+
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            html += this.renderDbTableItem(item, tableName, searchTerm, isRegex);
+        }
+
+        html += '</div></div>';
+        return html;
+    };
+
+    /**
+     * Render single database table item
+     */
+    WPSF.renderDbTableItem = function(item, tableName, searchTerm, isRegex) {
+        var html = '<div class="wpsf-db-result">';
+
+        // Header
+        html += '<div class="wpsf-db-result-header">';
+        html += '<span class="wpsf-db-result-title">Row from ' + this.escapeHtml(tableName) + '</span>';
+        html += '</div>';
+
+        // Show all columns that matched
+        if (item.matches && typeof item.matches === 'object') {
+            html += '<div class="wpsf-db-result-snippet">';
+            for (var column in item.matches) {
+                if (item.matches.hasOwnProperty(column)) {
+                    html += '<div style="margin-bottom:10px;">';
+                    html += '<strong>Column: ' + this.escapeHtml(column) + '</strong><br>';
+                    html += '<code style="background:#f0f0f1;padding:5px;display:block;word-break:break-all;">';
+                    html += this.escapeHtml(item.matches[column]);
+                    html += '</code>';
+                    html += '</div>';
+                }
+            }
+            html += '</div>';
+        }
+
+        html += '</div>';
+        return html;
+    };
+
+    // Keep old methods for backward compatibility with saved searches
+    /**
+     * Render database section (legacy format)
      */
     WPSF.renderDbSection = function(title, items, type, searchTerm, isRegex) {
         var html = '<div class="wpsf-collapsible open">';
@@ -720,7 +749,7 @@
     };
 
     /**
-     * Render single database item
+     * Render single database item (legacy format)
      */
     WPSF.renderDbItem = function(item, type, searchTerm, isRegex) {
         var html = '<div class="wpsf-db-result">';

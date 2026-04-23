@@ -3,9 +3,9 @@
  * Plugin Name: WP Source Finder
  * Plugin URI: https://example.com/wp-source-finder
  * Description: Find the source of any text, HTML, CSS class, or ID within your WordPress installation. Searches themes, plugins, and database.
- * Version: 1.0.0
- * Author: WP Source Finder Team
- * Author URI: https://example.com
+ * Version: 1.2.0
+ * Author: ZFGX
+ * Author URI: https://connect-zfgx.onrender.com/portfolio
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: wpsf
